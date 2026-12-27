@@ -5,6 +5,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 Links "DE#nnn" prior to version 2.0 point to the Dash Enterprise closed-source Dash AG Grid repo
 
 ## [unreleased]
+### Fixed
+- [#483](https://github.com/plotly/dash-ag-grid/issues/483) fix pushing `columnState` being ignored when `columnSize='responsiveSizeToFit'`. The standing responsive fit no longer re-fits (and writes the fitted widths back over the pushed state) on every unrelated re-render, and the single re-fit triggered by applying a pushed `columnState` is skipped, so the pushed state is honored. Responsive fitting still runs on load and on real grid resizes.
 
 ## [35.3.0] - 2026-07-13
 ### Added
