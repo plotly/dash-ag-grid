@@ -277,6 +277,19 @@ export function DashAgGrid(props) {
     const resettingCount = useRef(false);
     const prevRowCountRef = useRef(null);
     const resetTimeoutRef = useRef(null);
+    // Tracks the last `columnSize` value the sizing effect acted on, so a
+    // standing `responsiveSizeToFit` only re-fits when the value actually
+    // changes (or on a real resize) instead of on every unrelated re-render,
+    // which would otherwise write the fitted widths back over a pushed
+    // `columnState` before it can be applied.
+    const appliedColumnSizeRef = useRef(null);
+    // The `columnSizeOptions` the sizing effect last acted on, compared by
+    // value so new options still trigger a re-fit.
+    const appliedColumnSizeOptionsRef = useRef(null);
+    // Set while a pushed `columnState` is being applied, so the single
+    // responsive re-fit it triggers can be skipped once and the pushed state
+    // is not immediately overwritten.
+    const applyingColumnStatePush = useRef(false);
 
     const components = useMemo(
         () => ({
@@ -1016,7 +1029,6 @@ export function DashAgGrid(props) {
             var columnState = JSON.parse(
                 JSON.stringify(gridApi.getColumnState())
             );
-
             customSetProps({
                 columnState,
                 updateColumnState: false,
@@ -1074,7 +1086,13 @@ export function DashAgGrid(props) {
 
     const onDisplayedColumnsChanged = useCallback(() => {
         if (props.columnSize === 'responsiveSizeToFit') {
-            updateColumnWidths();
+            if (applyingColumnStatePush.current) {
+                // This event was triggered by applying a pushed columnState;
+                // skip the re-fit so the pushed widths are not overwritten.
+                applyingColumnStatePush.current = false;
+            } else {
+                updateColumnWidths();
+            }
         }
         updateColumnState();
     }, [props.columnSize, updateColumnWidths, updateColumnState]);
@@ -1087,6 +1105,9 @@ export function DashAgGrid(props) {
 
     const onGridSizeChanged = useCallback(() => {
         if (props.columnSize === 'responsiveSizeToFit') {
+            // A genuine container resize always re-fits and clears any pending
+            // push latch.
+            applyingColumnStatePush.current = false;
             updateColumnWidths();
         }
     }, [props.columnSize, updateColumnWidths]);
@@ -1097,13 +1118,18 @@ export function DashAgGrid(props) {
         }
 
         if (columnState_push) {
+            // Suppress the responsive re-fit that applying this state triggers,
+            // so the pushed columnState wins instead of being re-fitted away.
+            if (props.columnSize === 'responsiveSizeToFit') {
+                applyingColumnStatePush.current = true;
+            }
             gridApi.applyColumnState({
                 state: props.columnState,
                 applyOrder: true,
             });
             setColumnState_push(false);
         }
-    }, [gridApi, props.updateColumnState, columnState_push]);
+    }, [gridApi, props.updateColumnState, columnState_push, props.columnSize]);
 
     const exportDataAsCsv = useCallback(
         (csvExportParams, reset = true) => {
@@ -1423,7 +1449,6 @@ export function DashAgGrid(props) {
             const realStateChange =
                 props.columnState &&
                 !equals(props.columnState, existingColumnState);
-
             if (realStateChange && !columnState_push) {
                 setColumnState_push(true);
             }
@@ -1539,10 +1564,35 @@ export function DashAgGrid(props) {
 
     // Handle column size updates
     useEffect(() => {
-        if (gridApi && props.columnSize) {
+        if (!gridApi) {
+            return;
+        }
+        // Only (re-)fit when the requested columnSize or columnSizeOptions
+        // actually changed since we last acted on them. Without this guard the
+        // effect re-runs on unrelated re-renders (updateColumnWidths changes
+        // identity), and a standing `responsiveSizeToFit` keeps re-fitting and
+        // writing the fitted widths back over any pushed `columnState`. Real
+        // container resizes still re-fit through `onGridSizeChanged`.
+        if (!props.columnSize) {
+            appliedColumnSizeRef.current = null;
+            appliedColumnSizeOptionsRef.current = null;
+            return;
+        }
+        if (
+            props.columnSize !== appliedColumnSizeRef.current ||
+            !equals(props.columnSizeOptions, appliedColumnSizeOptionsRef.current)
+        ) {
+            appliedColumnSizeRef.current = props.columnSize;
+            appliedColumnSizeOptionsRef.current = props.columnSizeOptions;
             updateColumnWidths();
         }
-    }, [props.columnSize, gridApi, prevGridApi, updateColumnWidths]);
+    }, [
+        props.columnSize,
+        props.columnSizeOptions,
+        gridApi,
+        prevGridApi,
+        updateColumnWidths,
+    ]);
 
     // Handle column state reset
     useEffect(() => {
