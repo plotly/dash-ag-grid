@@ -283,6 +283,9 @@ export function DashAgGrid(props) {
     // which would otherwise write the fitted widths back over a pushed
     // `columnState` before it can be applied.
     const appliedColumnSizeRef = useRef(null);
+    // The `columnSizeOptions` the sizing effect last acted on, compared by
+    // value so new options still trigger a re-fit.
+    const appliedColumnSizeOptionsRef = useRef(null);
     // Set while a pushed `columnState` is being applied, so the single
     // responsive re-fit it triggers can be skipped once and the pushed state
     // is not immediately overwritten.
@@ -1564,19 +1567,32 @@ export function DashAgGrid(props) {
         if (!gridApi) {
             return;
         }
-        // Only (re-)fit when the requested columnSize actually changed since we
-        // last acted on it. Without this guard the effect re-runs on unrelated
-        // re-renders (updateColumnWidths changes identity), and a standing
-        // `responsiveSizeToFit` keeps re-fitting and writing the fitted widths
-        // back over any pushed `columnState`. Real container resizes still
-        // re-fit through `onGridSizeChanged`.
-        if (props.columnSize && props.columnSize !== appliedColumnSizeRef.current) {
-            appliedColumnSizeRef.current = props.columnSize;
-            updateColumnWidths();
-        } else if (!props.columnSize) {
+        // Only (re-)fit when the requested columnSize or columnSizeOptions
+        // actually changed since we last acted on them. Without this guard the
+        // effect re-runs on unrelated re-renders (updateColumnWidths changes
+        // identity), and a standing `responsiveSizeToFit` keeps re-fitting and
+        // writing the fitted widths back over any pushed `columnState`. Real
+        // container resizes still re-fit through `onGridSizeChanged`.
+        if (!props.columnSize) {
             appliedColumnSizeRef.current = null;
+            appliedColumnSizeOptionsRef.current = null;
+            return;
         }
-    }, [props.columnSize, gridApi, prevGridApi, updateColumnWidths]);
+        if (
+            props.columnSize !== appliedColumnSizeRef.current ||
+            !equals(props.columnSizeOptions, appliedColumnSizeOptionsRef.current)
+        ) {
+            appliedColumnSizeRef.current = props.columnSize;
+            appliedColumnSizeOptionsRef.current = props.columnSizeOptions;
+            updateColumnWidths();
+        }
+    }, [
+        props.columnSize,
+        props.columnSizeOptions,
+        gridApi,
+        prevGridApi,
+        updateColumnWidths,
+    ]);
 
     // Handle column state reset
     useEffect(() => {
